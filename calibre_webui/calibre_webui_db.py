@@ -13,7 +13,7 @@ class Device(Base):
     name = Column(String)
     uid = Column(String, unique=True)
     formats = Column(String)
-    book_tags_filters = Column(String, server_default=text(''))
+    book_tags_filters = Column(String, server_default='')
 
 class CalibreWebUIDB:
     def create_db(self):

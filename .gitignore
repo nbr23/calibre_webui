@@ -1,1 +1,5 @@
 __pycache__
+/.venv/
+/dist/
+/calibre_webui/static/css/
+/calibre_webui/static/js/

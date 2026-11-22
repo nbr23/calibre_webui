@@ -10,19 +10,23 @@ RUN ./bootstrap.sh
 
 FROM ubuntu:${UBUNTU_VERSION} AS python_env
 ENV DEBIAN_FRONTEND=noninteractive
-ENV PATH="/opt/python-env/bin:$PATH"
+ENV UV_PROJECT_ENVIRONMENT=/opt/python-env
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/
-COPY requirements.txt .
 
 RUN apt update && \
-    apt install -y --no-install-recommends python3 python3-pip python3-dev g++ && \
-    uv venv /opt/python-env && \
-    uv pip install --no-cache-dir -r requirements.txt && \
-    apt purge -y python3-dev g++ && \
-    apt autoremove -y && \
-    apt clean && \
+    apt install -y --no-install-recommends python3 python3-dev g++ && \
     rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project --extra uwsgi --python /usr/bin/python3 --no-cache
+
+COPY README.md LICENSE calibre_webui_cli.py ./
+COPY calibre_webui ./calibre_webui
+COPY calibre_wrapper ./calibre_wrapper
+COPY --from=bootstrap /build/calibre_webui/static ./calibre_webui/static
+RUN uv sync --locked --no-editable --extra uwsgi --python /usr/bin/python3 --no-cache
 
 FROM ubuntu:${UBUNTU_VERSION}
 
@@ -47,12 +51,7 @@ RUN apt update \
 WORKDIR /var/www/calibre_webui
 
 COPY --from=python_env /opt/python-env /opt/python-env
-COPY --from=bootstrap /build/calibre_webui /var/www/calibre_webui/calibre_webui
 
-COPY ./run_app.sh calibre_webui.ini calibre_webui.py ./
-COPY ./calibre_webui ./calibre_webui
-
-
-COPY ./calibre_wrapper ./calibre_wrapper
+COPY run_app.sh calibre_webui.ini ./
 
 CMD ["/var/www/calibre_webui/run_app.sh"]

@@ -1,0 +1,49 @@
+[project]
+name = "calibre-webui"
+version = "0.1.0"
+description = "Web interface for the Calibre ebook library and conversion tools."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+dependencies = [
+    "Click>=8.1.7",
+    "Flask>=3.0.2",
+    "Flask-QRcode>=3.1.0",
+    "itsdangerous>=2.1.2",
+    "Jinja2>=3.1.3",
+    "MarkupSafe>=2.1.5",
+    "Pillow>=12.1.0",
+    "qrcode>=7.4.2",
+    "six>=1.16.0",
+    "SQLAlchemy>=2.0.25",
+    "Werkzeug>=3.0.1",
+]
+
+[project.scripts]
+calibre-webui = "calibre_webui_cli:main"
+
+[project.optional-dependencies]
+uwsgi = ["uWSGI>=2.0.23"]
+
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+artifacts = ["/calibre_webui/static/css", "/calibre_webui/static/js"]
+exclude = ["**/__pycache__"]
+
+[tool.hatch.build.targets.wheel]
+only-include = ["calibre_webui", "calibre_wrapper", "calibre_webui_cli.py"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "bootstrap.sh",
+    "calibre_webui",
+    "calibre_webui.ini",
+    "calibre_webui.py",
+    "calibre_webui_cli.py",
+    "calibre_wrapper",
+    "uv.lock",
+]
