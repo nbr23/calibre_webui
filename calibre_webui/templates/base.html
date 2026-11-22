@@ -195,9 +195,15 @@ code {
   font-size: 0.85rem;
 }
 
-.navbar-version {
+.navbar-meta {
+  color: rgba(255, 255, 255, 0.75);
   font-size: 0.7rem;
-  opacity: 0.4;
+  white-space: nowrap;
+}
+
+.navbar-meta a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 .upload-icon-btn {
@@ -521,12 +527,12 @@ code {
             <li class="nav-item">
               <a class="nav-link" href="{{ url_for('settings') }}">Settings</a>
             </li>
-            <li class="nav-item">
-              <span class="nav-link navbar-version"><em>
-                {% if webui_version %}WebUI {{ webui_version }} · {% endif %}Calibre {{ calibre_version }}
-              </em></span>
-            </li>
           </ul>
+          <div class="navbar-meta mr-md-3 py-2">
+            {% if webui_version %}v{{ webui_version }} · {% endif %}
+            {% if calibre_version %}Calibre {{ calibre_version }} · {% endif %}
+            <a href="https://nbr23.com">nbr23</a>
+          </div>
           <form id="navbar-upload" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
             <label class="upload-icon-btn" title="Upload books">
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="7" y1="1" x2="7" y2="13"/><line x1="1" y1="7" x2="13" y2="7"/></svg>
