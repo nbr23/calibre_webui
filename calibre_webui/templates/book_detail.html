@@ -31,7 +31,7 @@
       </div>
       <div class="form-group row">
         <label class="col-form-label col-sm-2" for="book_publisher">Publishers</label>
-        <input type="text" class="form-control col-sm-10" name="publisher" id="book_publisher" value="{{book.publisher}}">
+        <input type="text" class="form-control col-sm-10" name="publisher" id="book_publisher" value="{{book.publisher or ''}}">
       </div>
       {% if book.isbn %}
       <div class="form-group row">
@@ -47,15 +47,15 @@
       </div>
       <div class="form-group row">
         <label class="col-form-label col-sm-2" for="book_tags">Tags</label>
-        <input type="text" class="form-control col-sm-10" name="tags" id="book_tags" value="{{book.tags}}">
+        <input type="text" class="form-control col-sm-10" name="tags" id="book_tags" value="{{book.tags or ''}}">
       </div>
       <div class="form-group row">
         <label class="col-form-label col-sm-2" for="book_languages">Languages</label>
-        <input type="text" class="form-control col-sm-10" name="languages" id="book_languages" value="{{book.languages}}">
+        <input type="text" class="form-control col-sm-10" name="languages" id="book_languages" value="{{book.languages or ''}}">
       </div>
       <div class="form-group row">
         <label class="col-form-label col-sm-2" for="book_pubdate">Publication</label>
-        <input type="text" class="form-control col-sm-10" name="pubdate" id="book_pubdate" value="{{book.pubdate}}">
+        <input type="text" class="form-control col-sm-10" name="pubdate" id="book_pubdate" value="{{book.pubdate or ''}}">
       </div>
       {% if book.page_count %}
       <div class="form-group row">
@@ -75,9 +75,11 @@
       <div class="form-group row">
         <label class="col-form-label col-sm-2" for="book_read">Read</label>
         <input type="checkbox" class="form-control col-sm-2" name="read" id="book_read" {% if book.read %}checked{% endif %}>
+        <label class="col-form-label col-sm-2" for="book_dnf" title="Did not finish">DNF</label>
+        <input type="checkbox" class="form-control col-sm-2" name="dnf" id="book_dnf" {% if book.dnf %}checked{% endif %}>
       </div>
       <div class="text-center">
-        <button id="book-save" type="submit" class="btn btn-primary" hidden disabled>Save</button>
+        <button id="book-save" type="submit" name="action" value="save" class="btn btn-primary">Save</button>
       </div>
     </form>
   </div>
@@ -141,16 +143,19 @@
 
     function updateSaveState() {
       var hasChanges = metadataForm.serialize() !== initialValues;
-      saveButton.prop("hidden", !hasChanges).prop("disabled", !hasChanges);
-      return hasChanges;
+      saveButton.val(hasChanges ? "save" : "bump").text(hasChanges ? "Save" : "Bump")
+        .toggleClass("btn-primary", hasChanges).toggleClass("btn-secondary", !hasChanges);
     }
 
-    metadataForm.on("input change", "input, textarea, select", updateSaveState);
-    metadataForm.on("submit", function (event) {
-      if (!updateSaveState()) {
-        event.preventDefault();
+    var statuses = $("#book_read, #book_dnf");
+    statuses.on("change", function () {
+      if (this.checked) {
+        statuses.not(this).prop("checked", false);
       }
     });
+    metadataForm.on("input change", "input, textarea, select", updateSaveState);
+    metadataForm.on("submit", updateSaveState);
+    updateSaveState();
 
     $("#format_upload").change(function () {
       $("#format-upload").submit();

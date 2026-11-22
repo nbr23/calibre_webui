@@ -24,6 +24,17 @@ def strip_accents(s):
     return ''.join(c for c in unicodedata.normalize('NFKD', s)
                    if not unicodedata.combining(c))
 
+def matches_tag(tags, tag):
+    return or_(tags.collate('NOCASE') == tag, tags.like(f'{tag},%'),
+               tags.like(f'%, {tag},%'), tags.like(f'%, {tag}'))
+
+def reading_status(tags):
+    names = {tag.strip().lower() for tag in (tags or '').split(',')}
+    if 'dnf' in names:
+        return 'dnf'
+    if 'read' in names:
+        return 'read'
+
 class group_concat(expression.FunctionElement):
     name = "group_concat"
     inherit_cache = True
@@ -115,10 +126,13 @@ class CalibreDBW:
             MetaData(), autoload_with=self._db_ng)
 
     def _run_calibredb(self, args):
+        return self._run_library_command(['calibredb'] + args)
+
+    def _run_library_command(self, args):
         with self._calibredb_lock:
             with open(self._calibredb_lockfile, 'w') as f:
                 fcntl.flock(f, fcntl.LOCK_EX)
-                res = subprocess.run(['calibredb'] + args, capture_output=True)
+                res = subprocess.run(args, capture_output=True)
         if res.returncode != 0:
             err = 'error running cmd %s: %s' % (args, res.stderr.decode())
             print(err, flush=True)
@@ -172,6 +186,20 @@ class CalibreDBW:
             command.append('%s:%s' % (field, value))
         command.append(str(book_id))
         self._run_calibredb(command)
+
+    def bump_book(self, book_id):
+        command = (
+            'import sys\n'
+            'from calibre.library import db\n'
+            'from contextlib import closing\n'
+            'with closing(db(sys.argv[1])) as library:\n'
+            '    book_id = int(sys.argv[2])\n'
+            '    if not library.new_api.has_id(book_id):\n'
+            '        raise SystemExit("Book not found")\n'
+            '    library.new_api.update_last_modified({book_id})'
+        )
+        self._run_library_command(['calibre-debug', '-c', command, '--',
+                                   self._calibre_lib_dir, str(book_id)])
 
     def list_tasks(self):
         return logdb.JobLogsDB(self._config).list_joblogs()
@@ -354,28 +382,10 @@ class CalibreDBW:
 
                             conditions = []
                             if include_tags:
-                                conditions.append(or_(*[
-                                    or_(
-                                        tags == tag,
-                                        tags.like(f'{tag},%'),
-                                        tags.like(f'%, {tag},%'),
-                                        tags.like(f'%, {tag}')
-                                    )
-                                    for tag in include_tags
-                                ]))
+                                conditions.append(or_(*(matches_tag(tags, tag) for tag in include_tags)))
                             if exclude_tags:
-                                conditions.append(and_(*[
-                                    or_(
-                                        tags.is_(None),
-                                        ~or_(
-                                            tags == tag,
-                                            tags.like(f'{tag},%'),
-                                            tags.like(f'%, {tag},%'),
-                                            tags.like(f'%, {tag}')
-                                        )
-                                    )
-                                    for tag in exclude_tags
-                                ]))
+                                excluded = or_(*(matches_tag(tags, tag) for tag in exclude_tags))
+                                conditions.append(or_(tags.is_(None), ~excluded))
 
                             if conditions:
                                 query = query.where(and_(*conditions))
@@ -388,12 +398,7 @@ class CalibreDBW:
                     )
 
             if read_status in ('read', 'unread'):
-                read_match = or_(
-                    tags == 'read',
-                    tags.like('read,%'),
-                    tags.like('%, read,%'),
-                    tags.like('%, read'),
-                )
+                read_match = and_(matches_tag(tags, 'read'), ~matches_tag(tags, 'dnf'))
                 if read_status == 'read':
                     query = query.where(read_match)
                 else:
@@ -408,8 +413,7 @@ class CalibreDBW:
 
             result = self.resultproxy_to_dict(session.execute(query).all())
             result = [dict(book, **{
-                'read': len([tag for tag in (book.get('tags') or '').split(',')
-                            if tag.strip().lower() == 'read']) > 0
+                'read': reading_status(book['tags']) == 'read'
             }) for book in result]
             return result
 
@@ -566,7 +570,9 @@ class CalibreDBW:
             if not book['series']:
                 book['series_index'] = 1.0
             book['rating'] = int(book['rating'] / 2) if book['rating'] else book['rating']
-            book['read'] = any(t.strip() == 'read' for t in (book['tags'] or '').split(','))
+            status = reading_status(book['tags'])
+            book['read'] = status == 'read'
+            book['dnf'] = status == 'dnf'
             formats = self.get_book_formats(book_id)
         return (book, formats)
 

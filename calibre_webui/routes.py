@@ -243,7 +243,8 @@ def device_feed(device_id, page=1):
     if not device:
         return redirect(url_for("device_register"))
     book_format = device.formats.upper()
-    books = app.calibredb_wrap.search_books(device.book_tags_filters, 'tags', book_format=book_format, page=page)
+    tag_filters = ','.join(filter(None, (device.book_tags_filters, '-DNF')))
+    books = app.calibredb_wrap.search_books(tag_filters, 'tags', book_format=book_format, page=page)
     return render_template('feed.html', books=books, title=device.name,
             preferred_formats=book_format.split(','), page=page, device_id=device_id, calibre_version=CalibreDBW.get_calibre_version())
 
@@ -317,12 +318,20 @@ def book_refresh_metadata(book_id):
 
 @app.route('/books/<int:book_id>/save', methods=['POST'])
 def book_save(book_id):
+    if request.form.get('action') == 'bump':
+        try:
+            app.calibredb_wrap.bump_book(book_id)
+            flash_success('Book bumped!')
+        except (OSError, RuntimeError):
+            flash_error('Error bumping book')
+        return redirect(url_for('book_edit', book_id=book_id))
+
     metadata = {}
     book, formats = app.calibredb_wrap.get_book_details(book_id)
     for field in ['title', 'authors', 'publisher', 'comments',
             'languages', 'pubdate', 'series']:
         if field in request.form and \
-                request.form.get(field) != book[field]:
+                request.form.get(field) != str(book[field] or ''):
             metadata[field] = request.form.get(field)
 
     series = metadata.get('series', book['series'])
@@ -331,21 +340,23 @@ def book_save(book_id):
         if series_index != book['series_index'] or 'series' in metadata:
             metadata['series_index'] = series_index
 
-    tags = [tag for tag in request.form.get('tags', '').split(',') if tag != '']
-    if request.form.get('read') == 'on':
-        tags.append('read')
-    else:
-        tags = [t for t in tags if t.strip() != 'read']
-    metadata['tags'] = ','.join(set(tags))
-    if metadata['tags'] == book['tags']:
-        metadata.pop('tags')
+    current_tags = {tag.strip() for tag in (book['tags'] or '').split(',') if tag.strip()}
+    tags = {}
+    for value in request.form.get('tags', book['tags'] or '').split(','):
+        tag = value.strip()
+        if tag and tag.lower() not in ('dnf', 'read'):
+            tags[tag.lower()] = tag
+    if request.form.get('dnf') == 'on':
+        tags['dnf'] = 'DNF'
+    elif request.form.get('read') == 'on':
+        tags['read'] = 'read'
+    if set(tags.values()) != current_tags:
+        metadata['tags'] = ','.join(tags.values())
 
-    if 'rating' in request.form and \
-            request.form.get('rating') != book['rating']:
-        if request.form.get('rating') == 'Not rated':
-            metadata['rating'] = -1
-        else:
-            metadata['rating'] = int(request.form.get('rating')) * 2
+    if 'rating' in request.form:
+        rating = request.form['rating']
+        if rating != str(book['rating'] if book['rating'] is not None else 'Not rated'):
+            metadata['rating'] = -1 if rating == 'Not rated' else int(rating) * 2
     if 'pubdate' in metadata:
         metadata['pubdate'] = '%s+00:00' % 'T'.join(metadata['pubdate'].split(' '))
 
