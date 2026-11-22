@@ -6,7 +6,7 @@
 {% block body %}
 <div class="list-panel">
   <div class="list-panel-header">
-    <h2>{{title}}</h2>
+    <h1>{{title}}</h1>
   </div>
   <div class="panel-info">Enroll a new device by visiting <code>{{url}}</code> on the device.</div>
   {% for device in deviceslist %}
@@ -16,8 +16,8 @@
       <div class="device-detail"><code>{{device.uid}}</code> &middot; {{device.formats}}</div>
     </div>
     <div class="device-actions">
-      <a class="btn-action btn-action-edit" href="{{ url_for('device_edit', device_id=device.uid) }}">Edit</a>
-      <a class="btn-action btn-action-delete" href="{{ url_for('device_delete', device_id=device.uid) }}">Delete</a>
+      <a class="button compact" href="{{ url_for('device_edit', device_id=device.uid) }}">Edit</a>
+      <a class="button compact danger" href="{{ url_for('device_delete', device_id=device.uid) }}">Delete</a>
     </div>
   </div>
   {% endfor %}

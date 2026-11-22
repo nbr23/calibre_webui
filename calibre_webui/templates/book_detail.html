@@ -5,87 +5,89 @@
 {% endblock %}
 
 {% block body %}
-<div class="row">
-  <div class="col-3">
-    <img class="mx-auto d-block" style="width: 100%;" src="{{ url_for ('get_cover', book_id=book.id) }}"/><br/>
-    <p class="text-center">
-        <button type="button" onclick="fetch_metadata()" class="btn btn-primary">Refresh Metadata</button>
-        <a type="button" class="btn btn-danger" href="{{url_for('delete_book', book_id=book.id)}}">Delete book</a>
+<div class="book-editor">
+  <div class="editor-cover">
+    <img alt="Cover of {{ book.title }}" src="{{ url_for ('get_cover', book_id=book.id) }}"/>
+    <p class="actions">
+        <button type="button" id="refresh-metadata" data-url="{{ url_for('book_refresh_metadata', book_id=book.id) }}" class="button primary">Refresh Metadata</button>
+        <a class="button danger" href="{{url_for('delete_book', book_id=book.id)}}">Delete book</a>
     </p>
   </div>
-  <div class="col-5">
+  <div class="editor-metadata">
     <form id="book-metadata" method="POST" action="{{ url_for('book_save', book_id=book.id) }}">
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_title">Book title</label>
-        <input type="text" class="form-control col-sm-10" name="title" id="book_title" value="{{book.title}}">
+      <div class="field">
+        <label for="book_title">Book title</label>
+        <input type="text" name="title" id="book_title" value="{{book.title}}">
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_authors">Authors</label>
-        <input type="text" class="form-control col-sm-10" name="authors" id="book_authors" value="{{book.authors}}">
+      <div class="field">
+        <label for="book_authors">Authors</label>
+        <input type="text" name="authors" id="book_authors" value="{{book.authors}}">
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_series">Series</label>
-        <input type="text" class="form-control col-sm-6" name="series" id="book_series" value="{{book.series}}">
-        <label class="col-form-label col-sm-2" for="series_index">#</label>
-        <input type="text" class="form-control col-sm-2" name="series_index" id="book_series_index" value="{{ book.series_index | int if (book.series_index | int) == book.series_index else book.series_index}}">
+      <div class="field">
+        <label for="book_series">Series</label>
+        <div class="series-controls">
+          <input type="text" name="series" id="book_series" value="{{book.series}}">
+          <label for="book_series_index" aria-label="Series index">#</label>
+          <input type="text" name="series_index" id="book_series_index" value="{{ book.series_index | int if (book.series_index | int) == book.series_index else book.series_index}}">
+        </div>
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_publisher">Publishers</label>
-        <input type="text" class="form-control col-sm-10" name="publisher" id="book_publisher" value="{{book.publisher or ''}}">
+      <div class="field">
+        <label for="book_publisher">Publishers</label>
+        <input type="text" name="publisher" id="book_publisher" value="{{book.publisher or ''}}">
       </div>
       {% if book.isbn %}
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_extlinks">External links</label>
+      <div class="field">
+        <span>External links</span>
         <p id="book_extlinks">
           <a target="_blank" href="https://openlibrary.org/isbn/{{ book.isbn }}">Open Library</a>
         </p>
       </div>
       {% endif %}
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_commentss">Comments</label>
-        <textarea class="form-control col-sm-10" rows="5" name="comments" id="book_comments">{% if book.comments %}{{book.comments}}{% endif %}</textarea>
+      <div class="field">
+        <label for="book_comments">Comments</label>
+        <textarea rows="5" name="comments" id="book_comments">{% if book.comments %}{{book.comments}}{% endif %}</textarea>
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_tags">Tags</label>
-        <input type="text" class="form-control col-sm-10" name="tags" id="book_tags" value="{{book.tags or ''}}">
+      <div class="field">
+        <label for="book_tags">Tags</label>
+        <input type="text" name="tags" id="book_tags" value="{{book.tags or ''}}">
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_languages">Languages</label>
-        <input type="text" class="form-control col-sm-10" name="languages" id="book_languages" value="{{book.languages or ''}}">
+      <div class="field">
+        <label for="book_languages">Languages</label>
+        <input type="text" name="languages" id="book_languages" value="{{book.languages or ''}}">
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_pubdate">Publication</label>
-        <input type="text" class="form-control col-sm-10" name="pubdate" id="book_pubdate" value="{{book.pubdate or ''}}">
+      <div class="field">
+        <label for="book_pubdate">Publication</label>
+        <input type="text" name="pubdate" id="book_pubdate" value="{{book.pubdate or ''}}">
       </div>
       {% if book.page_count %}
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2">Pages</label>
-        <p class="col-form-label col-sm-10">{{ book.page_count }}</p>
+      <div class="field">
+        <span>Pages</span>
+        <p>{{ book.page_count }}</p>
       </div>
       {% endif %}
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_rating">Rating</label>
-        <select id="book_rating" name="rating" class="form-control col-sm-10">
+      <div class="field">
+        <label for="book_rating">Rating</label>
+        <select id="book_rating" name="rating">
           <option {% if not book.rating %}selected{% endif%}>Not rated</option>
           {% for i in range(0, 6) %}
           <option {% if book.rating == i %}selected{% endif %}>{{ i }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="book_read">Read</label>
-        <input type="checkbox" class="form-control col-sm-2" name="read" id="book_read" {% if book.read %}checked{% endif %}>
-        <label class="col-form-label col-sm-2" for="book_dnf" title="Did not finish">DNF</label>
-        <input type="checkbox" class="form-control col-sm-2" name="dnf" id="book_dnf" {% if book.dnf %}checked{% endif %}>
+      <div class="reading-status">
+        <label for="book_read">Read</label>
+        <input type="checkbox" name="read" id="book_read" {% if book.read %}checked{% endif %}>
+        <label for="book_dnf" title="Did not finish">DNF</label>
+        <input type="checkbox" name="dnf" id="book_dnf" {% if book.dnf %}checked{% endif %}>
       </div>
-      <div class="text-center">
-        <button id="book-save" type="submit" name="action" value="save" class="btn btn-primary">Save</button>
+      <div class="actions">
+        <button id="book-save" type="submit" name="action" value="save" class="button primary">Save</button>
       </div>
     </form>
   </div>
-  <div class="col-4" style="padding-left: 5%;">
-    <h2 class="text-center">Formats</h2>
-    <table class="table">
+  <div class="editor-formats">
+    <h2>Formats</h2>
+    <table class="formats-table">
       <tbody>
         {% for format in formats.formats_sizes %}
         <tr>
@@ -93,40 +95,40 @@
             <a href="{{url_for("download_book_file", book_id=book.id, book_format=format.format)}}">{{format.format}}</a>
           </td>
           <td>{{format.size}} MB</td>
-          <td><a type="button" class="btn btn-danger btn-sm" href="{{url_for('delete_book_format', book_id=book.id, book_format=format.format)}}">×</a></td>
+          <td><a class="delete-format" aria-label="Delete {{ format.format }} format" href="{{url_for('delete_book_format', book_id=book.id, book_format=format.format)}}">×</a></td>
         </tr>
         {% endfor%}
       </tbody>
     </table>
-    <form id="format-upload" class="form-group text-center" action="{{ url_for('add_format', book_id=book.id) }}" method="post" enctype="multipart/form-data">
-      <label class="btn file btn-primary">
-        Upload new format<input type="file" id="format_upload" name="format_upload" hidden multiple>
+    <form id="format-upload" class="actions" action="{{ url_for('add_format', book_id=book.id) }}" method="post" enctype="multipart/form-data">
+      <label class="button upload-control">
+        Upload new format<input type="file" id="format_upload" name="format_upload" multiple>
       </label>
     </form>
     {% if formats.formats_list|length > 0 %}
     <hr />
-    <h2 class="text-center">Conversion</h2><br/>
+    <h2>Conversion</h2>
     <form action="{{url_for('convert_book', book_id=book.id)}}" method="POST">
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="format_from">From</label>
-        <select class="form-control col-sm-8" name="format_from">
+      <div class="field">
+        <label for="format_from">From</label>
+        <select id="format_from" name="format_from">
           {% for format in formats.formats_sizes %}
           <option>{{format.format | upper}}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-2" for="format_to">To</label>
-        <select class="form-control col-sm-8" name="format_to">
+      <div class="field">
+        <label for="format_to">To</label>
+        <select id="format_to" name="format_to">
           {% for format in formats_to %}
           {% if format not in formats.formats_list %}
           <option {% if format|upper == preferred|upper %}selected{% endif %}>{{format | upper}}</option>
           {% endif %}
           {% endfor %}
-        </select><br/>
+        </select>
       </div>
-      <div class="text-center">
-        <button type="submit" class="btn btn-success">Convert</button>
+      <div class="actions">
+        <button type="submit" class="button primary">Convert</button>
       </div>
     </form>
     {% endif %}
@@ -135,36 +137,38 @@
 {% endblock %}
 
 {% block javascript %}
-<script type="text/javascript">
-  $(function () {
-    var metadataForm = $("#book-metadata");
-    var saveButton = $("#book-save");
-    var initialValues = metadataForm.serialize();
+<script>
+  const metadataForm = document.getElementById('book-metadata');
+  const saveButton = document.getElementById('book-save');
+  const initialValues = new URLSearchParams(new FormData(metadataForm)).toString();
 
-    function updateSaveState() {
-      var hasChanges = metadataForm.serialize() !== initialValues;
-      saveButton.val(hasChanges ? "save" : "bump").text(hasChanges ? "Save" : "Bump")
-        .toggleClass("btn-primary", hasChanges).toggleClass("btn-secondary", !hasChanges);
+  function updateSaveState() {
+    const changed = new URLSearchParams(new FormData(metadataForm)).toString() !== initialValues;
+    saveButton.value = changed ? 'save' : 'bump';
+    saveButton.textContent = changed ? 'Save' : 'Bump';
+    saveButton.classList.toggle('primary', changed);
+  }
+
+  const read = document.getElementById('book_read');
+  const dnf = document.getElementById('book_dnf');
+  read.addEventListener('change', () => { if (read.checked) dnf.checked = false; });
+  dnf.addEventListener('change', () => { if (dnf.checked) read.checked = false; });
+  for (const event of ['input', 'change', 'submit']) {
+    metadataForm.addEventListener(event, updateSaveState);
+  }
+  updateSaveState();
+
+  const refresh = document.getElementById('refresh-metadata');
+  refresh.addEventListener('click', async () => {
+    refresh.disabled = true;
+    try {
+      const response = await fetch(refresh.dataset.url, {method: 'POST'});
+      if (!response.ok) throw new Error(response.statusText);
+      location.reload();
+    } catch {
+      refresh.disabled = false;
+      window.alert('Could not refresh metadata.');
     }
-
-    var statuses = $("#book_read, #book_dnf");
-    statuses.on("change", function () {
-      if (this.checked) {
-        statuses.not(this).prop("checked", false);
-      }
-    });
-    metadataForm.on("input change", "input, textarea, select", updateSaveState);
-    metadataForm.on("submit", updateSaveState);
-    updateSaveState();
-
-    $("#format_upload").change(function () {
-      $("#format-upload").submit();
-    });
   });
-
-  function fetch_metadata() {
-      $.post("/books/{{ book.id }}/metadata", {})
-        .done(function () { location.reload(); });
-    };
 </script>
 {% endblock %}

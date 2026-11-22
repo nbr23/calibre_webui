@@ -1,41 +1,47 @@
 {% extends "base.html" %}
 
-{% block page_title %}
-{{title}}
+{% block body %}
+<section class="list-panel">
+  <div class="list-panel-header"><h1>{{ title }}</h1></div>
+  <div id="itemList" class="list-empty">Loading...</div>
+</section>
 {% endblock %}
 
-{% block body %}
-<div class="list-panel">
-  <div class="list-panel-header">
-    <h2>{{title}}</h2>
-  </div>
-  <div id="itemList">
-    <div class="list-empty">Loading...</div>
-  </div>
-</div>
-
+{% block javascript %}
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    fetch('/api/{{ scope }}/list')
-        .then(response => response.json())
-        .then(items => {
-            var itemList = document.getElementById('itemList');
-            if (items.length === 0) {
-                itemList.innerHTML = '<div class="list-empty">No items found</div>';
-                return;
-            }
-            itemList.innerHTML = items.map(item =>
-                '<div class="list-item">' +
-                    '<span class="list-item-count">' + item.count + '</span>' +
-                    '<div class="list-item-name">' +
-                        '<a href="/?search=' + encodeURIComponent(item.name) + '&search_scope=' + encodeURIComponent('{{scope}}') + '">' + item.name + '</a>' +
-                    '</div>' +
-                '</div>'
-            ).join('');
-        })
-        .catch(function() {
-            document.getElementById('itemList').innerHTML = '<div class="list-empty">Error loading items</div>';
-        });
-});
+  const itemList = document.getElementById('itemList');
+
+  async function loadItems() {
+    try {
+      const response = await fetch({{ url_for('get_' ~ scope ~ '_list')|tojson }});
+      if (!response.ok) throw new Error(response.statusText);
+      const items = await response.json();
+      if (!items.length) {
+        itemList.textContent = 'No items found';
+        return;
+      }
+      const rows = document.createDocumentFragment();
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'list-item';
+        const count = document.createElement('span');
+        count.className = 'list-item-count';
+        count.textContent = item.count;
+        const link = document.createElement('a');
+        const url = new URL(document.querySelector('.library-search').action);
+        url.searchParams.set('search', item.name);
+        url.searchParams.set('search_scope', {{ scope|tojson }});
+        link.href = url;
+        link.textContent = item.name;
+        row.append(count, link);
+        rows.append(row);
+      }
+      itemList.className = '';
+      itemList.replaceChildren(rows);
+    } catch {
+      itemList.textContent = 'Error loading items';
+    }
+  }
+  loadItems();
 </script>
 {% endblock %}

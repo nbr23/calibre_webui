@@ -5,27 +5,23 @@
 {% endblock %}
 
 {% block body %}
-<div class="row justify-content-md-center">
-  <div class="col-8">
-    <form method="POST" action="{{ url_for('device_save') }}">
-      <div class="form-group row">
-        <label class="col-form-label col-sm-5" for="device_id">Device ID</label>
-        <input type="text" class="form-control col-sm-7" name="device_id" id="device_id" value="{{device.uid}}" readonly>
-      </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-5" for="device_name">Device Name</label>
-        <input type="text" class="form-control col-sm-7" name="device_name" id="device_name" value="{{device.name}}">
-      </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-5" for="device_formats">Supported Formats</label>
-        <input type="text" class="form-control col-sm-7" name="device_formats" id="device_formats" value="{{device.formats}}">
-      </div>
-      <div class="form-group row">
-        <label class="col-form-label col-sm-5" for="book_tags_filters">Book tag filters (coma separated, don't filter if empty)</label>
-        <input type="text" class="form-control col-sm-7" name="book_tags_filters" id="book_tags_filters" value="{{device.book_tags_filters}}">
-      </div>
-      <div class="text-center"><button type="submit" class="btn btn-primary">Save and Activate</button></div>
-    </form>
+<form class="device-form" method="POST" action="{{ url_for('device_save') }}">
+  <div class="field">
+    <label for="device_id">Device ID</label>
+    <input type="text" name="device_id" id="device_id" value="{{device.uid}}" readonly>
   </div>
-</div>
+  <div class="field">
+    <label for="device_name">Device Name</label>
+    <input type="text" name="device_name" id="device_name" value="{{device.name}}">
+  </div>
+  <div class="field">
+    <label for="device_formats">Supported Formats</label>
+    <input type="text" name="device_formats" id="device_formats" value="{{device.formats}}">
+  </div>
+  <div class="field">
+    <label for="book_tags_filters">Book tag filters (comma separated, leave empty for all)</label>
+    <input type="text" name="book_tags_filters" id="book_tags_filters" value="{{device.book_tags_filters}}">
+  </div>
+  <div class="actions"><button type="submit" class="button primary">Save and Activate</button></div>
+</form>
 {% endblock %}

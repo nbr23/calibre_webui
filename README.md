@@ -19,11 +19,10 @@ can be used for easy deployment using docker and nginx.
   be installed on the system as it operates as a front-end to it.
 - Python 3.10+
 
-From a checkout, download the frontend assets and install the app with uv.
+From a checkout, install the app with uv.
 Configure the app before starting it.
 
 ```sh
-./bootstrap.sh
 uv sync --locked
 uv run --locked calibre-webui
 ```
@@ -60,8 +59,7 @@ Releases
 The version in `pyproject.toml` appears in the web UI and in the output of
 `calibre-webui --version`. For a new release, use `uv version --bump patch`
 (or `minor` or `major`) and include the updated `pyproject.toml` and `uv.lock`
-in the release commit. Build the distribution with `uv build` after downloading
-the frontend assets with `./bootstrap.sh`.
+in the release commit. Build the distribution with `uv build`.
 
 Configuration
 -------------

@@ -31,15 +31,18 @@ requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build]
-artifacts = ["/calibre_webui/static/css", "/calibre_webui/static/js"]
-exclude = ["**/__pycache__"]
+exclude = [
+    "**/__pycache__",
+    "/calibre_webui/static/css/bootstrap*",
+    "/calibre_webui/static/js/bootstrap*",
+    "/calibre_webui/static/js/jquery.min.js",
+]
 
 [tool.hatch.build.targets.wheel]
 only-include = ["calibre_webui", "calibre_wrapper", "calibre_webui_cli.py"]
 
 [tool.hatch.build.targets.sdist]
 only-include = [
-    "bootstrap.sh",
     "calibre_webui",
     "calibre_webui.ini",
     "calibre_webui.py",

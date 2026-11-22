@@ -1,13 +1,4 @@
 ARG UBUNTU_VERSION=25.10
-FROM alpine AS bootstrap
-
-RUN apk add --no-cache wget unzip
-
-WORKDIR /build
-COPY ./bootstrap.sh /build/
-RUN ./bootstrap.sh
-
-
 FROM ubuntu:${UBUNTU_VERSION} AS python_env
 ENV DEBIAN_FRONTEND=noninteractive
 ENV UV_PROJECT_ENVIRONMENT=/opt/python-env
@@ -25,7 +16,6 @@ RUN uv sync --locked --no-install-project --extra uwsgi --python /usr/bin/python
 COPY README.md LICENSE calibre_webui_cli.py ./
 COPY calibre_webui ./calibre_webui
 COPY calibre_wrapper ./calibre_wrapper
-COPY --from=bootstrap /build/calibre_webui/static ./calibre_webui/static
 RUN uv sync --locked --no-editable --extra uwsgi --python /usr/bin/python3 --no-cache
 
 FROM ubuntu:${UBUNTU_VERSION}

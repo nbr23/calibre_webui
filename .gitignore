@@ -1,5 +1,6 @@
 __pycache__
 /.venv/
 /dist/
-/calibre_webui/static/css/
-/calibre_webui/static/js/
+/calibre_webui/static/css/bootstrap*
+/calibre_webui/static/js/bootstrap*
+/calibre_webui/static/js/jquery.min.js

@@ -1,36 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgo="/>
-    <title>Calibre | {{ title }}</title>
     <meta charset="utf-8">
-    <style>
-    .cover {
-      height:300px;
-      max-width: 100%;
-    }
-    td {
-      padding: 10px;
-    }
-    </style>
-    <title>{{title}}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Calibre | {{ title }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/library.css') }}">
   </head>
-
   <body>
-    <center>
-    <h1>{{title}}</h1>
-    <br/>
-    Activate this device:
-    <br/><br/><br/>
-    <img src="{{ qrcode(activate_url) }}">
-    <br/><br/><br/>
-    Or visit:
-    <br/>
-    {{activate_url}}
-    <br/><br/>
-    When completed, click on continue, and bookmark the page you land on:
-    <br/>
-    <a href="{{ url_for('device_feed', device_id=device_id) }}"><button>CONTINUE</button></a>
-    </center>
+    <main class="reader registration">
+      <h1>{{ title }}</h1>
+      <p>Activate this device</p>
+      <img src="{{ qrcode(activate_url) }}" alt="Activation QR code">
+      <p>Or visit <a href="{{ activate_url }}">{{ activate_url }}</a></p>
+      <p>When activation is complete, continue and bookmark the next page.</p>
+      <a class="button primary" href="{{ url_for('device_feed', device_id=device_id) }}">Continue</a>
+    </main>
   </body>
 </html>

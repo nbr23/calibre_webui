@@ -1,39 +1,61 @@
 {% extends "base.html" %}
-{% block page_title %}
-{{title}}
-{% endblock %}
 
 {% block body %}
-<div class="list-panel">
+<section class="list-panel">
   <div class="list-panel-header">
-    <h2>{{title}}</h2>
-    <button onclick="clear_tasks();" class="btn-clear">Clear</button>
+    <h1>{{ title }}</h1>
+    <button type="button" id="clear-tasks" class="button compact">Clear</button>
   </div>
-  <div id="taskslist">
-    <div class="list-empty">Loading...</div>
-  </div>
-</div>
+  <div id="taskslist"><p class="list-empty">Loading...</p></div>
+</section>
 {% endblock %}
+
 {% block javascript %}
-  <script type="text/javascript">
-    var clear_tasks = function() {$.getJSON('{{url_for("clear_tasks")}}');};
-    var status_class = {'COMPLETED': 'status-completed', 'RUNNING': 'status-running', 'CANCELED': 'status-canceled'};
-    var fetch_tasks = function() {$.getJSON('{{url_for("get_tasks_list")}}', function (data) {
-      if (data.length === 0) {
-        $("#taskslist").html('<div class="list-empty">No tasks</div>');
-        return;
-      }
-      var tasks = '';
-      for (var i = 0; i < data.length; i++) {
-        tasks += '<div class="list-item">' +
-          '<span class="status-badge ' + status_class[data[i].status] + '">' + data[i].status + '</span>' +
-          '<span class="list-item-message">' + data[i].message + '</span>' +
-          '</div>';
-      }
-      $("#taskslist").html(tasks);
+<script>
+  const tasksList = document.getElementById('taskslist');
+  const clearButton = document.getElementById('clear-tasks');
+
+  async function fetchTasks() {
+    try {
+      const response = await fetch({{ url_for('get_tasks_list')|tojson }});
+      if (!response.ok) throw new Error(response.statusText);
+      const tasks = await response.json();
+      const rows = tasks.map(task => {
+        const row = document.createElement('div');
+        row.className = 'list-item';
+        const badge = document.createElement('span');
+        badge.className = 'status status-' + task.status.toLowerCase();
+        badge.textContent = task.status;
+        const message = document.createElement('span');
+        message.textContent = task.message;
+        row.append(badge, message);
+        return row;
       });
-    };
-    fetch_tasks();
-    window.setInterval(fetch_tasks, 5000);
-  </script>
+      tasksList.className = rows.length ? '' : 'list-empty';
+      tasksList.replaceChildren(...(rows.length ? rows : ['No tasks']));
+    } catch {
+      tasksList.className = 'list-empty';
+      tasksList.textContent = 'Could not load tasks.';
+    }
+  }
+
+  async function pollTasks() {
+    await fetchTasks();
+    setTimeout(pollTasks, 5000);
+  }
+
+  clearButton.addEventListener('click', async () => {
+    clearButton.disabled = true;
+    try {
+      const response = await fetch({{ url_for('clear_tasks')|tojson }});
+      if (!response.ok) throw new Error(response.statusText);
+      await fetchTasks();
+    } catch {
+      window.alert('Could not clear tasks.');
+    } finally {
+      clearButton.disabled = false;
+    }
+  });
+  pollTasks();
+</script>
 {% endblock %}

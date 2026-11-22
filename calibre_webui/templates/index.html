@@ -1,100 +1,30 @@
 {% extends "base.html" %}
 
-{% block page_title %}
-{{title}}
+{% block header %}
+<script defer src="{{ url_for('static', filename='js/shelf.js') }}"></script>
 {% endblock %}
 
 {% block body %}
-<h2 class="text-center mb-4">{{title}}</h2>
-<div class="books-grid" id="books_list">
+<div class="books-grid" id="books_list" data-url="{{ url_for('get_books') }}"
+     data-edit-url="{{ url_for('book_edit', book_id=0) }}" data-thumb-url="{{ url_for('get_thumb', book_id=0) }}"></div>
+<template id="book-card">
+  <article class="book-card">
+    <a class="book-cover-container">
+      <img class="cover" loading="lazy" alt="">
+      <span class="read-banner">Read</span>
+    </a>
+    <div class="book-caption">
+      <a class="book-title"></a>
+      <a class="book-series"></a>
+      <div class="book-authors"></div>
+    </div>
+  </article>
+</template>
+<template id="shelf-placeholder">
+  <div class="skeleton" aria-hidden="true"><div></div><span></span></div>
+</template>
+<p class="list-empty" id="shelf-message" role="status" hidden></p>
+<div class="actions shelf-actions">
+  <button class="button" type="button" id="load_more">Load more</button>
 </div>
-<div class="text-center mb-3">
-  <button onclick="load_more_books();" class="btn btn-info" id="load_more">Load more</button>
-</div>
-{% endblock %}
-{% block javascript %}
-<script type="text/javascript">
-  var ROWS_TO_FETCH = 3;
-  var trim_str = function (str, max = 50) { return str.length > max ? str.substring(0, max - 3) + '…' : str; }
-  var page = 1;
-
-  var refresh_books_list = function () {
-    page = 1;
-    $("#load_more").show();
-    showSkeletons();
-    load_more_books();
-  };
-
-  var getGridCols = function () {
-    var grid = document.getElementById('books_list');
-    var cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-    return cols > 0 ? cols : 3;
-  };
-
-  var getLimit = function () {
-    return getGridCols() * ROWS_TO_FETCH;
-  };
-
-  var showSkeletons = function () {
-    var count = getLimit();
-    var html = '';
-    for (var i = 0; i < count; i++) {
-      html += '<div class="skeleton-placeholder"><div class="skeleton-card">' +
-        '<div class="skeleton-cover"></div>' +
-        '<div class="skeleton-line" style="width: 80%;"></div>' +
-        '<div class="skeleton-line" style="width: 50%;"></div>' +
-        '</div></div>';
-    }
-    $('#books_list').html(html);
-  };
-
-  var load_more_books = function () {
-    var limit = getLimit();
-    $.getJSON('{{url_for("get_books")}}?page='
-      + page + '&limit=' + limit {% if search %} + '&search={{ search }}'{% endif %}{% if scope %}
-  +'&search_scope={{ scope }}'{% endif %}{% if read_status %} + '&read_status={{ read_status }}'{% endif %}, function (data) {
-    if (data.length == 0) {
-      $("#load_more").hide();
-      if (page == 1) {
-        $('#books_list').html('<div style="grid-column:1/-1;text-align:center"><h3 class="text-empty">No books found!</h3></div>');
-      }
-      return;
-    }
-    $('.skeleton-placeholder').remove();
-    books_list = $('#books_list').html();
-    for (i = 0; i < data.length; i++) {
-      authors = [];
-      authors_split = data[i]['authors'].split(';');
-      for (k = 0; k < authors_split.length; k++) {
-        authors.push('<a class="book-author-link" href="{{ url_for('index')}}?search=' + authors_split[k] + '&search_scope=authors">' + authors_split[k] + '</a>');
-      }
-      authors = authors.join(' - ');
-      books_list += '<div class="book-card">' +
-        '<a href="/books/' + data[i]['id'] + '/edit">' +
-        '<div class="book-cover-container">' +
-        '<img class="cover" loading="lazy" src="/books/' + data[i]['id'] + '/thumb"/>' +
-        `${data[i]['read'] ? '<span class="read-banner">READ</span>' : ''}` +
-        '</div>' +
-        '</a>' +
-        '<div class="book-card-info">' +
-        '<a class="book-title-link" href="/books/' + data[i]['id'] + '/edit">' + trim_str(data[i]['title']) + '</a>' +
-        (data[i]['series'] ? ` <a class="book-series-link" href="?search=${data[i]['series']}&search_scope=series">#${data[i]['series_index']}</a>` : '') +
-        '<br/>' + authors +
-        '</div>' +
-        '</div>';
-    }
-    $("#books_list").html(books_list);
-    page += 1;
-  });
-    };
-
-  showSkeletons();
-  load_more_books();
-  $(window).on('scroll', function () {
-    if ($(window).scrollTop() >= $(document).height() - $(window).height()) {
-      load_more_books();
-    }
-  });
-
-</script>
 {% endblock %}
