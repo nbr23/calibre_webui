@@ -52,8 +52,8 @@
           {% endfor %}
         </select>
         <select name="read_status" aria-label="Filter by read status" onchange="this.form.requestSubmit()">
-          {% for value in ['all', 'read', 'unread'] %}
-          <option value="{{ value }}"{% if (read_status or 'all') == value %} selected{% endif %}>{{ value|capitalize }}</option>
+          {% for value, label in [('all', 'All'), ('read', 'Read'), ('unread', 'Unread'), ('dnf', 'DNF')] %}
+          <option value="{{ value }}"{% if (read_status or 'all') == value %} selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
         <button class="button primary" type="submit">Search</button>

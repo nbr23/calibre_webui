@@ -397,12 +397,14 @@ class CalibreDBW:
                         )
                     )
 
-            if read_status in ('read', 'unread'):
-                read_match = and_(matches_tag(tags, 'read'), ~matches_tag(tags, 'dnf'))
-                if read_status == 'read':
-                    query = query.where(read_match)
-                else:
-                    query = query.where(or_(tags.is_(None), ~read_match))
+            match read_status:
+                case 'read':
+                    query = query.where(and_(matches_tag(tags, 'read'), ~matches_tag(tags, 'dnf')))
+                case 'dnf':
+                    query = query.where(matches_tag(tags, 'dnf'))
+                case 'unread':
+                    query = query.where(or_(tags.is_(None),
+                        ~or_(matches_tag(tags, 'read'), matches_tag(tags, 'dnf'))))
 
             if attribute == 'series':
                 query = query.order_by(self._tables['books'].c.series_index)
