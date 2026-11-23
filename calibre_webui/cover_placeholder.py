@@ -1,135 +1,294 @@
 import hashlib
+import re
+import unicodedata
+from functools import lru_cache
+from itertools import islice
 from xml.sax.saxutils import escape as xml_escape
 
 from flask import Response
+from PIL import ImageFont
 
 
-PALETTES = [
-    ('#f4ead8', '#7a4f1d'),
-    ('#e2e6d4', '#3e5641'),
-    ('#efd9d4', '#6b2737'),
-    ('#dde4ec', '#2a3a5a'),
-    ('#ead7b8', '#704214'),
-    ('#e1d8e6', '#4b3869'),
-    ('#d4e6dc', '#2f5e4a'),
-    ('#f0dac6', '#9c4a1f'),
-]
+PALETTES = (
+    ('#f8efdf', '#332823', '#a04842', '#cc9b8f'),
+    ('#f4efe0', '#252931', '#38556e', '#9cabb7'),
+    ('#f5eddb', '#333226', '#586647', '#a7ad8d'),
+    ('#f7ecde', '#342623', '#834c36', '#c89c86'),
+    ('#f1eadf', '#312631', '#71516c', '#b8a1b3'),
+    ('#f6efde', '#332d22', '#746037', '#c0ad83'),
+    ('#f2ebde', '#2b2e2a', '#3e635d', '#9bb2a8'),
+    ('#f6ead8', '#38282e', '#843f50', '#c799a1'),
+    ('#f5eddd', '#2c2928', '#595651', '#ada79a'),
+    ('#fbf1db', '#362a25', '#985434', '#cca285'),
+    ('#efece3', '#282931', '#4d5878', '#9da5be'),
+    ('#f5ecd9', '#312927', '#634c38', '#b39a81'),
+)
+SERIF = 'FreeSerif, Times New Roman, Liberation Serif, DejaVu Serif, serif'
+SANS = 'DejaVu Sans, Helvetica, Arial, sans-serif'
+DEFAULT_FONT = ImageFont.load_default(size=100)
+INVALID_XML = re.compile(r'[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]')
 
 
-def _wrap(text, max_chars, max_lines):
-    text = (text or '').strip()
-    if not text:
-        return []
-    words = text.split()
-    lines, current = [], ''
+@lru_cache(maxsize=4)
+def _font(family, bold):
+    name = 'DejaVuSerif' if family == SERIF else 'DejaVuSans'
+    dejavu = name + ('-Bold.ttf' if bold else '.ttf')
+    files = ('FreeSerifBold.ttf' if bold else 'FreeSerif.ttf', dejavu) if family == SERIF else (dejavu,)
+    for filename in files:
+        try:
+            return ImageFont.truetype(filename, size=100)
+        except OSError:
+            continue
+    return DEFAULT_FONT
+
+
+@lru_cache(maxsize=4096)
+def _advance(char, font):
+    if unicodedata.combining(char) or unicodedata.category(char) == 'Cf':
+        return 0
+    if unicodedata.east_asian_width(char) in ('W', 'F'):
+        return 1
+    if unicodedata.bidirectional(char) in ('R', 'AL'):
+        font = _font(SANS, True)
+    if font is DEFAULT_FONT:
+        char = unicodedata.normalize('NFD', char)[0]
+        if not char.isascii():
+            return 1.3
+        return max(0.39, font.getlength(char) / 100 * 1.16)
+    return font.getlength(char) / 100
+
+
+def _width(text, font, spacing):
+    return sum(_advance(char, font) + spacing for char in text)
+
+
+def _lines(words, limit, split_words, font, spacing):
+    line = ''
     for word in words:
-        if len(word) > max_chars:
-            word = word[:max_chars - 1] + '…'
-        if not current:
-            current = word
-        elif len(current) + 1 + len(word) <= max_chars:
-            current += ' ' + word
-        else:
-            lines.append(current)
-            if len(lines) >= max_lines:
-                current = ''
-                break
-            current = word
-    if current and len(lines) < max_lines:
-        lines.append(current)
-    if lines and len(' '.join(lines)) < len(text):
+        if line and _width(f'{line} {word}', font, spacing) <= limit:
+            line += ' ' + word
+            continue
+        if line:
+            yield line
+        line = word
+        if split_words and _width(word, font, spacing) > limit:
+            line = ''
+            used = 0
+            for char in word:
+                advance = _advance(char, font) + spacing
+                if used + advance > limit:
+                    yield line
+                    line = ''
+                    used = 0
+                line += char
+                used += advance
+    if line:
+        yield line
+
+
+def _lettering(text, x, top, width, height, sizes, color, family, *, centered=True, bold=False, tracking=0):
+    font = _font(family, bold)
+    words = text.split()
+    for size in sizes:
+        leading = round(size * 1.12)
+        count = max(1, height // leading)
+        limit = width / (size * 1.05)
+        spacing = tracking / size
+        last_size = size == sizes[-1]
+        lines = list(islice(_lines(words, limit, last_size, font, spacing), count + 1))
+        fits = len(lines) <= count and all(_width(line, font, spacing) <= limit for line in lines)
+        short_line = len(lines) > 1 and any(len(line) <= 3 for line in lines)
+        if last_size or (fits and (size <= 36 or not short_line)):
+            break
+    if len(lines) > count:
+        lines = lines[:count]
         last = lines[-1]
-        if len(last) >= max_chars:
-            lines[-1] = last[:max_chars - 1] + '…'
-        else:
-            lines[-1] = last + '…'
-    return lines
+        while last and _width(last + '…', font, spacing) > limit:
+            last = last[:-1]
+        lines[-1] = last.rstrip() + '…'
 
-
-def _ornament(style, accent):
-    if style == 0:
-        return (
-            f'<path d="M0 0 L80 0 L62 18 L18 18 L18 62 L0 80 Z" fill="{accent}"/>'
-            f'<path d="M540 0 L460 0 L478 18 L522 18 L522 62 L540 80 Z" fill="{accent}"/>'
-            f'<path d="M0 720 L0 640 L18 658 L18 702 L62 702 L80 720 Z" fill="{accent}"/>'
-            f'<path d="M540 720 L540 640 L522 658 L522 702 L478 702 L460 720 Z" fill="{accent}"/>'
-        )
-    if style == 1:
-        return (
-            f'<rect x="22" y="22" width="496" height="676" fill="none" stroke="{accent}" stroke-width="3"/>'
-            f'<rect x="32" y="32" width="476" height="656" fill="none" stroke="{accent}" stroke-width="1"/>'
-            f'<circle cx="22" cy="22" r="6" fill="{accent}"/>'
-            f'<circle cx="518" cy="22" r="6" fill="{accent}"/>'
-            f'<circle cx="22" cy="698" r="6" fill="{accent}"/>'
-            f'<circle cx="518" cy="698" r="6" fill="{accent}"/>'
-        )
-    if style == 2:
-        return (
-            f'<rect x="0" y="60" width="540" height="40" fill="{accent}"/>'
-            f'<rect x="0" y="108" width="540" height="2" fill="{accent}"/>'
-            f'<rect x="0" y="610" width="540" height="2" fill="{accent}"/>'
-            f'<rect x="0" y="620" width="540" height="40" fill="{accent}"/>'
-        )
-    if style == 3:
-        return (
-            f'<polygon points="40,80 80,40 460,40 500,80 500,640 460,680 80,680 40,640" '
-            f'fill="none" stroke="{accent}" stroke-width="3"/>'
-            f'<polygon points="52,86 86,52 454,52 488,86 488,634 454,668 86,668 52,634" '
-            f'fill="none" stroke="{accent}" stroke-width="1"/>'
-        )
-    return (
-        f'<line x1="60" y1="80" x2="240" y2="80" stroke="{accent}" stroke-width="2"/>'
-        f'<line x1="300" y1="80" x2="480" y2="80" stroke="{accent}" stroke-width="2"/>'
-        f'<polygon points="270,66 284,80 270,94 256,80" fill="{accent}"/>'
-        f'<line x1="60" y1="640" x2="240" y2="640" stroke="{accent}" stroke-width="2"/>'
-        f'<line x1="300" y1="640" x2="480" y2="640" stroke="{accent}" stroke-width="2"/>'
-        f'<polygon points="270,626 284,640 270,654 256,640" fill="{accent}"/>'
+    anchor = 'middle' if centered else 'start'
+    baseline = top + size + (height - len(lines) * leading) // 2
+    spans = ''.join(
+        f'<tspan x="{x}" y="{baseline + i * leading}">{xml_escape(line)}</tspan>'
+        for i, line in enumerate(lines)
     )
+    return (
+        f'<text fill="{color}" font-family="{family}" font-size="{size}" '
+        f'font-weight="{700 if bold else 400}" letter-spacing="{tracking}" text-anchor="{anchor}">{spans}</text>'
+    )
+
+
+def _title(text, color, top, *, height=182, x=180, width=264, family=SERIF, caps=False, centered=True, bold=True):
+    return _lettering(
+        text.upper() if caps else text, x, top, width, height, (67, 58, 50, 43, 36, 30, 25, 21), color, family,
+        centered=centered, bold=bold, tracking=0.8 if caps else 0,
+    )
+
+
+def _author(text, color, top, *, x=180, width=260, family=SERIF, caps=True, centered=True):
+    return _lettering(
+        text.upper() if caps else text, x, top, width, 60, (26, 23, 20, 17), color, family,
+        centered=centered, bold=caps, tracking=1.2 if caps else 0,
+    )
+
+
+def _frame(inset, color, weight):
+    return (
+        f'<rect x="{inset}" y="{inset}" width="{360 - 2 * inset}" height="{540 - 2 * inset}" '
+        f'fill="none" stroke="{color}" stroke-width="{weight}"/>'
+    )
+
+
+def _rule(y, width, color, weight=2):
+    return f'<path d="M{(360 - width) / 2:g} {y}h{width}" stroke="{color}" stroke-width="{weight}"/>'
+
+
+def _double_rule(colors, variant, title, author):
+    _, ink, accent, tint = colors
+    inset = 26 + variant % 5
+    return (
+        f'{_frame(inset, ink, 2)}{_frame(inset + 7, tint, 2)}'
+        f'{_author(author, ink, 85)}'
+        f'{_title(title, accent, 152, caps=True)}'
+        f'{_rule(445, 42, accent)}'
+    )
+
+
+def _cloth_edge(colors, variant, title, author):
+    _, ink, accent, _ = colors
+    edge = 12 + variant % 8
+    return (
+        f'{_frame(edge / 2, accent, edge)}'
+        f'{_frame(edge + 6, accent, 1)}'
+        f'{_author(author, ink, 103, family=SANS)}'
+        f'{_title(title, accent, 170, family=SANS, caps=True)}'
+        f'{_rule(438, 22, accent, 3)}'
+    )
+
+
+def _footband(colors, variant, title, author):
+    paper, ink, accent, tint = colors
+    edge = 406 + variant % 21
+    return (
+        f'{_frame(27, tint, 2)}'
+        f'<path d="M0 {edge}h360v{540 - edge}H0Z" fill="{accent}"/>'
+        f'{_rule(edge + 12, 302, paper, 1)}'
+        f'{_title(title, ink, 112, height=235)}'
+        f'{_author(author, paper, (edge + 540 - 60) // 2 + 4, family=SANS)}'
+    )
+
+
+def _spine(colors, variant, title, author):
+    _, ink, accent, tint = colors
+    edge = 23 + variant % 9
+    return (
+        f'<path d="M0 0h{edge}v540H0Z" fill="{accent}"/>'
+        f'<path d="M{edge + 5} 0v540 M56 92h266 M56 449h266" stroke="{tint}" stroke-width="2"/>'
+        f'{_author(author, ink, 108, x=189, width=246, caps=False)}'
+        f'{_title(title, accent, 180, height=190, x=189, width=246)}'
+    )
+
+
+def _corner_rules(colors, variant, title, author):
+    _, ink, accent, tint = colors
+    corner = 39 + variant % 12
+    return (
+        f'{_frame(23, tint, 1)}'
+        f'<path d="M23 {23 + corner}V23h{corner} M{337 - corner} 23h{corner}v{corner} '
+        f'M23 {517 - corner}v{corner}h{corner} M{337 - corner} 517h{corner}v-{corner}" '
+        f'fill="none" stroke="{accent}" stroke-width="4"/>'
+        f'{_title(title, ink, 119, height=219)}'
+        f'{_rule(358, 46, accent)}'
+        f'{_author(author, ink, 375, caps=False)}'
+    )
+
+
+def _label(colors, variant, title, author):
+    paper, ink, accent, tint = colors
+    inset = 26 + variant % 7
+    return (
+        f'<rect width="360" height="540" fill="{accent}"/>'
+        f'{_frame(12, tint, 1)}'
+        f'<rect x="{inset}" y="94" width="{360 - 2 * inset}" height="349" fill="{paper}"/>'
+        f'{_author(author, ink, 121)}'
+        f'{_title(title, accent, 192, height=197, caps=True)}'
+        f'{_rule(406, 34, accent)}'
+    )
+
+
+def _open_rules(colors, variant, title, author):
+    _, ink, accent, tint = colors
+    rule = 158 + variant % 43
+    return (
+        f'{_rule(96, 37, accent, 4)}'
+        f'{_author(author, ink, 113)}'
+        f'{_rule(181, rule, tint)}'
+        f'{_title(title, accent, 187, height=208, caps=True)}'
+        f'{_rule(431, rule, tint)}{_rule(441, 37, accent, 4)}'
+    )
+
+
+def _endpapers(colors, variant, title, author):
+    _, ink, accent, tint = colors
+    edge = 64 + variant % 22
+    return (
+        f'<path d="M0 0h360v{edge}H0Z M0 {540 - edge}h360v{edge}H0Z" fill="{tint}"/>'
+        f'<path d="M0 {edge + 6}h360 M0 {534 - edge}h360" stroke="{accent}" stroke-width="2"/>'
+        f'{_author(author, ink, 107, caps=False)}'
+        f'{_title(title, ink, 176, height=211, bold=False)}'
+        f'{_rule(416, 52, accent)}'
+    )
+
+
+def _offset_rules(colors, variant, title, author):
+    _, ink, accent, tint = colors
+    length = 112 + variant % 36
+    return (
+        f'<path d="M32 72h{length} M32 455h{length}" stroke="{accent}" stroke-width="5"/>'
+        f'<path d="M32 82v363 M32 469h296" stroke="{tint}" stroke-width="2"/>'
+        f'{_author(author, ink, 96, x=52, width=248, family=SANS, centered=False)}'
+        f'{_title(title, accent, 156, x=52, width=248, height=232, centered=False)}'
+    )
+
+
+def _chamfered_frame(colors, variant, title, author):
+    _, ink, accent, tint = colors
+    cut = 43 + variant % 11
+    return (
+        f'<path d="M{cut} 32H{360 - cut}L328 {cut}V{540 - cut}L{360 - cut} 508H{cut}L32 {540 - cut}V{cut}Z" '
+        f'fill="none" stroke="{accent}" stroke-width="2"/>'
+        f'{_title(title, ink, 122, height=211)}'
+        f'<path d="M143 357h29 M188 357h29 M175 357l5 -4 5 4 -5 4Z" stroke="{tint}" '
+        'stroke-width="2" fill="none"/>'
+        f'{_author(author, accent, 379)}'
+    )
+
+
+DESIGNS = (
+    _double_rule,
+    _cloth_edge,
+    _footband,
+    _spine,
+    _corner_rules,
+    _label,
+    _open_rules,
+    _endpapers,
+    _offset_rules,
+    _chamfered_frame,
+)
 
 
 def _svg(book_id, title, authors):
-    h = int(hashlib.md5(str(book_id).encode()).hexdigest(), 16)
-    base, accent = PALETTES[h % len(PALETTES)]
-    style = (h >> 8) % 5
-    seed = (h >> 16) % 200
-
-    title_lines = _wrap(title or 'Untitled', max_chars=14, max_lines=3) or ['Untitled']
-    author = (authors or '').split(';')[0].strip() if authors else ''
-    author_lines = _wrap(author or 'Unknown author', max_chars=22, max_lines=2)
-
-    title_block_h = (len(title_lines) - 1) * 48
-    title_y0 = 340 - title_block_h // 2
-    title_tspans = ''.join(
-        f'<tspan x="270" dy="{0 if i == 0 else 48}">{xml_escape(line)}</tspan>'
-        for i, line in enumerate(title_lines)
-    )
-
-    author_y0 = title_y0 + title_block_h + 70
-    author_tspans = ''.join(
-        f'<tspan x="270" dy="{0 if i == 0 else 28}">{xml_escape(line)}</tspan>'
-        for i, line in enumerate(author_lines)
-    )
-
+    digest = hashlib.sha256(str(book_id).encode()).digest()
+    design = DESIGNS[digest[0] % len(DESIGNS)]
+    colors = PALETTES[digest[1] % len(PALETTES)]
+    title = INVALID_XML.sub('', title or '').strip() or 'Untitled'
+    author = INVALID_XML.sub('', (authors or '').partition(';')[0]).strip() or 'Unknown author'
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 720" '
-        'preserveAspectRatio="xMidYMid slice">'
-        '<defs>'
-        f'<filter id="g" x="0%" y="0%" width="100%" height="100%">'
-        f'<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" '
-        f'stitchTiles="stitch" seed="{seed}"/>'
-        '<feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.18 0"/>'
-        '</filter>'
-        '</defs>'
-        f'<rect width="540" height="720" fill="{base}"/>'
-        '<rect width="540" height="720" filter="url(#g)"/>'
-        f'{_ornament(style, accent)}'
-        f'<text x="270" y="{title_y0}" text-anchor="middle" fill="{accent}" '
-        'font-family="Georgia, &quot;Times New Roman&quot;, serif" '
-        f'font-size="36" font-weight="700">{title_tspans}</text>'
-        f'<text x="270" y="{author_y0}" text-anchor="middle" fill="{accent}" '
-        'font-family="Georgia, &quot;Times New Roman&quot;, serif" '
-        f'font-size="22" font-style="italic" opacity="0.85">{author_tspans}</text>'
-        '</svg>'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="540" viewBox="0 0 360 540">'
+        f'<rect width="360" height="540" fill="{colors[0]}"/>'
+        f'{design(colors, digest[2], title, author)}</svg>'
     )
 
 
