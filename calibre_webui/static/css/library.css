@@ -172,6 +172,7 @@ button:disabled { cursor: wait; opacity: .65; }
   letter-spacing: .06em;
   text-transform: uppercase;
 }
+.read-banner.dnf { background: #f3c76b; color: var(--ink); }
 .book-caption { padding: .4rem 0 0; line-height: 1.18; }
 .book-title { color: var(--ink); font: 600 1.03rem/1.3 var(--serif); }
 .book-caption .book-title { font-size: 1rem; line-height: inherit; }

@@ -28,7 +28,7 @@
           <div class="book-cover-container">
             <img class="cover" alt="" loading="lazy" src="{{ url_for('device_feed_get_thumb', device_id=device_id, book_id=book.id) }}"/>
             {% if book.dnf %}
-              <span class="read-banner">DNF</span>
+              <span class="read-banner dnf">DNF</span>
             {% elif book.read %}
               <span class="read-banner">READ</span>
             {% endif %}

@@ -19,6 +19,7 @@ function bookCard(book) {
   card.querySelector('.cover').src = shelf.dataset.thumbUrl.replace('/0/', '/' + book.id + '/');
   const badge = card.querySelector('.read-banner');
   badge.textContent = book.dnf ? 'DNF' : book.read ? 'Read' : '';
+  badge.classList.toggle('dnf', Boolean(book.dnf));
   badge.hidden = !badge.textContent;
 
   const title = card.querySelector('.book-title');
