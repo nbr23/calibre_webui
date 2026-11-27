@@ -17,7 +17,9 @@ function bookCard(book) {
   coverLink.href = editUrl;
   coverLink.setAttribute('aria-label', book.title);
   card.querySelector('.cover').src = shelf.dataset.thumbUrl.replace('/0/', '/' + book.id + '/');
-  card.querySelector('.read-banner').hidden = !book.read;
+  const badge = card.querySelector('.read-banner');
+  badge.textContent = book.dnf ? 'DNF' : book.read ? 'Read' : '';
+  badge.hidden = !badge.textContent;
 
   const title = card.querySelector('.book-title');
   title.href = editUrl;

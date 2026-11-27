@@ -242,11 +242,18 @@ def device_feed(device_id, page=1):
     device = app.database.get_device(device_id)
     if not device:
         return redirect(url_for("device_register"))
-    book_format = device.formats.upper()
-    tag_filters = ','.join(filter(None, (device.book_tags_filters, '-DNF')))
-    books = app.calibredb_wrap.search_books(tag_filters, 'tags', book_format=book_format, page=page)
+    search = request.args.get('search', '').strip()
+    read_status = request.args.get('read_status', '').strip().lower()
+    if read_status not in ('all', 'read', 'unread', 'dnf'):
+        read_status = 'unread'
+    preferred_formats = [fmt.strip().upper() for fmt in (device.formats or '').split(',') if fmt.strip()]
+    page_size = 21
+    books = app.calibredb_wrap.search_books(search, None, book_format=','.join(preferred_formats),
+            page=page, limit=page_size, read_status=read_status, tag_filters=device.book_tags_filters)
     return render_template('feed.html', books=books, title=device.name,
-            preferred_formats=book_format.split(','), page=page, device_id=device_id, calibre_version=CalibreDBW.get_calibre_version())
+            preferred_formats=preferred_formats, page=page, has_next=len(books) == page_size,
+            device_id=device_id, search=search, read_status=read_status,
+            calibre_version=CalibreDBW.get_calibre_version())
 
 @app.route('/feeds/<device_id>/books/<int:book_id>/file/<book_format>/')
 def device_feed_download_book_file(device_id, book_id, book_format):

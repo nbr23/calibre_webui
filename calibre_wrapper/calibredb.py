@@ -28,6 +28,19 @@ def matches_tag(tags, tag):
     return or_(tags.collate('NOCASE') == tag, tags.like(f'{tag},%'),
                tags.like(f'%, {tag},%'), tags.like(f'%, {tag}'))
 
+def tag_filter_conditions(tags, filters):
+    search_tags = filters.split(',')
+    include_tags = [tag for tag in search_tags if not tag.startswith('-')]
+    exclude_tags = [tag[1:] for tag in search_tags if tag.startswith('-')]
+
+    conditions = []
+    if include_tags:
+        conditions.append(or_(*(matches_tag(tags, tag) for tag in include_tags)))
+    if exclude_tags:
+        excluded = or_(*(matches_tag(tags, tag) for tag in exclude_tags))
+        conditions.append(or_(tags.is_(None), ~excluded))
+    return conditions
+
 def reading_status(tags):
     names = {tag.strip().lower() for tag in (tags or '').split(',')}
     if 'dnf' in names:
@@ -316,7 +329,8 @@ class CalibreDBW:
         except Exception:
             logdb.JobLogsDB(self._config).update_joblog(task_id, task_name, 'CANCELED')
 
-    def search_books(self, search, attribute, page=1, limit=21, book_format=None, read_status=None):
+    def search_books(self, search, attribute, page=1, limit=21, book_format=None,
+            read_status=None, *, tag_filters=None):
         with self._session() as session:
             formats = select(func.group_concat(self._tables['Data'].c.format, ','))\
                 .where(self._tables['Data'].c.book == self._tables['books'].c.id)\
@@ -356,10 +370,11 @@ class CalibreDBW:
             query = select(*select_columns)
             query = query.select_from(self._tables['books'].join(self._tables['Data'], self._tables['Data'].c.book == self._tables['books'].c.id))
 
-            if book_format:
-                format_conditions = [self._tables['Data'].c.format == f.upper()
-                                for f in book_format.split(',')]
-                query = query.where(or_(*format_conditions))
+            if book_format is not None:
+                query = query.where(self._tables['Data'].c.format.in_(book_format.upper().split(',')))
+
+            if tag_filters:
+                query = query.where(*tag_filter_conditions(tags, tag_filters))
 
             group_by_columns = [self._tables['books'].c.id, self._tables['books'].c.title, self._tables['books'].c.has_cover, series, self._tables['books'].c.series_index, author]
             if not attribute or attribute == 'tags':
@@ -376,19 +391,7 @@ class CalibreDBW:
                         case 'series':
                             query = query.where(func.unaccent(series).ilike(f'%{norm_search}%'))
                         case 'tags':
-                            search_tags = search.split(',')
-                            include_tags = [tag for tag in search_tags if not tag.startswith('-')]
-                            exclude_tags = [tag[1:] for tag in search_tags if tag.startswith('-')]
-
-                            conditions = []
-                            if include_tags:
-                                conditions.append(or_(*(matches_tag(tags, tag) for tag in include_tags)))
-                            if exclude_tags:
-                                excluded = or_(*(matches_tag(tags, tag) for tag in exclude_tags))
-                                conditions.append(or_(tags.is_(None), ~excluded))
-
-                            if conditions:
-                                query = query.where(and_(*conditions))
+                            query = query.where(*tag_filter_conditions(tags, search))
                 else:
                     query = query.where(
                         or_(
@@ -413,11 +416,12 @@ class CalibreDBW:
 
             query = query.limit(limit).offset((page - 1) * limit)
 
-            result = self.resultproxy_to_dict(session.execute(query).all())
-            result = [dict(book, **{
-                'read': reading_status(book['tags']) == 'read'
-            }) for book in result]
-            return result
+            books = self.resultproxy_to_dict(session.execute(query).all()) or []
+            for book in books:
+                status = reading_status(book['tags'])
+                book['read'] = status == 'read'
+                book['dnf'] = status == 'dnf'
+            return books
 
     @staticmethod
     def resultproxy_to_dict(result):

@@ -10,15 +10,26 @@
   <body>
     <main class="reader">
     <h1><a href="{{ url_for('device_feed', device_id=device_id) }}">{{title}}</a></h1>
+    <form class="library-search" action="{{ url_for('device_feed', device_id=device_id) }}" method="get" role="search">
+      <input type="search" name="search" placeholder="Search titles or authors" aria-label="Search titles or authors" value="{{ search }}">
+      <select name="read_status" aria-label="Filter by read status">
+        {% for value, label in [('unread', 'Unread'), ('all', 'All'), ('read', 'Read'), ('dnf', 'DNF')] %}
+          <option value="{{ value }}"{% if read_status == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button class="button primary" type="submit">Search</button>
+    </form>
     <div class="book-grid">
     {% for book in books %}
-    {% set book_formats = (preferred_formats|select("in", book.formats)|list) %}
+    {% set book_formats = (preferred_formats|select("in", book.formats.split(','))|list) %}
     {% set preferred_book_format = book_formats|first %}
       <div class="book-item">
         <a href="{{ url_for('device_feed_download_book_file', book_id=book.id, book_format=preferred_book_format, device_id=device_id) }}">
           <div class="book-cover-container">
             <img class="cover" alt="" loading="lazy" src="{{ url_for('device_feed_get_thumb', device_id=device_id, book_id=book.id) }}"/>
-            {% if book.read %}
+            {% if book.dnf %}
+              <span class="read-banner">DNF</span>
+            {% elif book.read %}
               <span class="read-banner">READ</span>
             {% endif %}
           </div>
@@ -35,11 +46,20 @@
           </div>
         {% endif %}
       </div>
+    {% else %}
+      <p class="list-empty">No books found.</p>
     {% endfor %}
     </div>
-    <div class="next-link">
-      <a class="button" href="{{ url_for('device_feed', device_id=device_id, page=(page+1)) }}">Next</a>
-    </div>
+    {% if page > 1 or has_next %}
+      <nav class="next-link" aria-label="Pagination">
+        {% if page > 1 %}
+          <a class="button" href="{{ url_for('device_feed', device_id=device_id, page=page - 1 if page > 2 else none, search=search or none, read_status=read_status) }}">Previous</a>
+        {% endif %}
+        {% if has_next %}
+          <a class="button" href="{{ url_for('device_feed', device_id=device_id, page=page + 1, search=search or none, read_status=read_status) }}">Next</a>
+        {% endif %}
+      </nav>
+    {% endif %}
     </main>
   </body>
 </html>
